@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #94a3b8;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
+}
+
+/* Smooth transitions */
+* {
+  scroll-behavior: smooth;
+}
+
+/* Animation for alerts */
+@keyframes pulse-border {
+  0%, 100% { border-color: rgb(239, 68, 68); }
+  50% { border-color: rgb(252, 165, 165); }
+}
+
+.border-l-red-500 {
+  animation: pulse-border 2s ease-in-out infinite;
+}
+
+/* Table responsive */
+@media (max-width: 768px) {
+  table {
+    font-size: 0.75rem;
+  }
+  table th, table td {
+    padding: 0.5rem;
+  }
+}
+
+/* Print styles */
+@media print {
+  header, .no-print {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+  }
+}
