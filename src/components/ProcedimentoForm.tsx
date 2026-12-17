@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import {
   Procedimento,
   StepKey,
@@ -16,16 +16,34 @@ import { X, Save, Calendar, Link2, ExternalLink } from 'lucide-react';
 
 interface Props {
   procedimento?: Procedimento | null;
+  procedimenti?: Procedimento[];
   onSave: (proc: Procedimento) => Promise<void>;
   onCancel: () => void;
 }
 
 const formatDate = (value?: string) => (value ? format(parseISO(value), 'dd/MM/yyyy') : '');
 
-export default function ProcedimentoForm({ procedimento, onSave, onCancel }: Props) {
+// Valori gia usati nei procedimenti, senza duplicati, ordinati in italiano.
+const uniqueValues = (values: (string | undefined)[]) => {
+  const map = new Map<string, string>();
+  values.forEach(v => {
+    const trimmed = (v || '').trim();
+    if (trimmed && !map.has(trimmed.toLowerCase())) map.set(trimmed.toLowerCase(), trimmed);
+  });
+  return Array.from(map.values()).sort((a, b) => a.localeCompare(b, 'it'));
+};
+
+export default function ProcedimentoForm({ procedimento, procedimenti = [], onSave, onCancel }: Props) {
   const [form, setForm] = useState<Procedimento>(procedimento || createNewProcedimento());
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+
+  const suggestions = useMemo(() => ({
+    nomeRup: uniqueValues(procedimenti.map(p => p.nomeRup)),
+    puntoIstruttore: uniqueValues(procedimenti.map(p => p.puntoIstruttore)),
+    responsabileAffidamento: uniqueValues(procedimenti.map(p => p.responsabileAffidamento)),
+    commessa: uniqueValues(procedimenti.map(p => p.commessa)),
+  }), [procedimenti]);
 
   useEffect(() => {
     if (procedimento) {
@@ -110,12 +128,16 @@ export default function ProcedimentoForm({ procedimento, onSave, onCancel }: Pro
                 <label className="block text-sm font-medium text-gray-700 mb-1">Nome RUP *</label>
                 <input
                   type="text"
+                  list="suggerimenti-nome-rup"
                   value={form.nomeRup}
                   onChange={e => updateField('nomeRup', e.target.value)}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   placeholder="Es. Ing. Mario Rossi"
                   required
                 />
+                <datalist id="suggerimenti-nome-rup">
+                  {suggestions.nomeRup.map(v => <option key={v} value={v} />)}
+                </datalist>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Nome Acquisto *</label>
@@ -132,21 +154,29 @@ export default function ProcedimentoForm({ procedimento, onSave, onCancel }: Pro
                 <label className="block text-sm font-medium text-gray-700 mb-1">Punto Istruttore</label>
                 <input
                   type="text"
+                  list="suggerimenti-punto-istruttore"
                   value={form.puntoIstruttore || ''}
                   onChange={e => updateField('puntoIstruttore', e.target.value)}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   placeholder="Es. Dott.ssa Anna Bianchi"
                 />
+                <datalist id="suggerimenti-punto-istruttore">
+                  {suggestions.puntoIstruttore.map(v => <option key={v} value={v} />)}
+                </datalist>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Responsabile Affidamento</label>
                 <input
                   type="text"
+                  list="suggerimenti-responsabile-affidamento"
                   value={form.responsabileAffidamento || ''}
                   onChange={e => updateField('responsabileAffidamento', e.target.value)}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   placeholder="Es. Ing. Luca Verdi"
                 />
+                <datalist id="suggerimenti-responsabile-affidamento">
+                  {suggestions.responsabileAffidamento.map(v => <option key={v} value={v} />)}
+                </datalist>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Operatore Economico</label>
@@ -162,11 +192,15 @@ export default function ProcedimentoForm({ procedimento, onSave, onCancel }: Pro
                 <label className="block text-sm font-medium text-gray-700 mb-1">Commessa</label>
                 <input
                   type="text"
+                  list="suggerimenti-commessa"
                   value={form.commessa}
                   onChange={e => updateField('commessa', e.target.value)}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   placeholder="Es. Commessa 2024-001"
                 />
+                <datalist id="suggerimenti-commessa">
+                  {suggestions.commessa.map(v => <option key={v} value={v} />)}
+                </datalist>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Valore (€)</label>

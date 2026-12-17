@@ -342,6 +342,7 @@ function Gestionale({ userEmail }: { userEmail: string }) {
       {showForm && (
         <ProcedimentoForm
           procedimento={editingProc}
+          procedimenti={procedimenti}
           onSave={handleSave}
           onCancel={() => { setShowForm(false); setEditingProc(null); }}
         />
