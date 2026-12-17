@@ -30,6 +30,7 @@ export interface Procedimento {
     pubblicazione: Step;
     offertaOE: Step;
     pcpCig: Step;
+    propostaAggiudicazione: Step;
     fascicoloFVOE: Step;
   };
   createdAt: string;
@@ -57,6 +58,7 @@ export const STEP_KEYS: StepKey[] = [
   'pubblicazione',
   'offertaOE',
   'pcpCig',
+  'propostaAggiudicazione',
   'fascicoloFVOE',
 ];
 
@@ -68,6 +70,7 @@ export const STEP_LABELS: Record<StepKey, string> = {
   pubblicazione: 'Pubblicazione (MEPA/UBAY)',
   offertaOE: 'Offerta presentata OE',
   pcpCig: 'Richiesta CIG',
+  propostaAggiudicazione: 'Proposta di Aggiudicazione',
   fascicoloFVOE: 'Fascicolo FVOE',
 };
 
@@ -109,17 +112,28 @@ export const STEP_STATUS_OPTIONS: Partial<Record<StepKey, StatusOption[]>> = {
   ],
   fascicoloFVOE: [
     { value: 'da_fare', label: 'Da fare', tone: 'gray' },
-    { value: 'in_attesa', label: 'In attesa', tone: 'yellow' },
-    { value: 'trasmesso', label: 'Trasmesso', tone: 'green', done: true },
+    { value: 'in_trasmissione_parziale', label: 'Trasmissione parziale', tone: 'yellow' },
+    { value: 'trasmissione_totale', label: 'Trasmissione totale', tone: 'green', done: true },
   ],
+};
+
+// Valori di stato usati in precedenza, convertiti nei nuovi stati.
+const LEGACY_STATUS_VALUES: Partial<Record<StepKey, Record<string, string>>> = {
+  fascicoloFVOE: {
+    in_attesa: 'in_trasmissione_parziale',
+    trasmesso: 'trasmissione_totale',
+  },
 };
 
 export function getStepStatusInfo(stepKey: StepKey, step: Step): StepStatusInfo {
   const options = STEP_STATUS_OPTIONS[stepKey];
   if (options) {
     const last = options[options.length - 1];
-    const value = step.status && options.some(o => o.value === step.status)
-      ? step.status
+    const savedStatus = step.status
+      ? (LEGACY_STATUS_VALUES[stepKey]?.[step.status] ?? step.status)
+      : undefined;
+    const value = savedStatus && options.some(o => o.value === savedStatus)
+      ? savedStatus
       : step.completed ? last.value : options[0].value;
     const option = options.find(o => o.value === value) ?? options[0];
     return { value: option.value, label: option.label, tone: option.tone, done: Boolean(option.done) };

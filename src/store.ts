@@ -52,6 +52,7 @@ export function createNewProcedimento(partial?: Partial<Procedimento>): Procedim
       pubblicazione: createEmptyStep('Pubblicazione (MEPA/UBAY)'),
       offertaOE: createEmptyStep('Offerta presentata OE'),
       pcpCig: createEmptyStep('Richiesta CIG'),
+      propostaAggiudicazione: createEmptyStep('Proposta di Aggiudicazione'),
       fascicoloFVOE: createEmptyStep('Fascicolo FVOE'),
     },
     createdAt: new Date().toISOString(),
@@ -250,7 +251,7 @@ export function getUpcomingDeadlines(proc: Procedimento, days: number = 7): stri
 
 export function exportToCSV(procedimenti: Procedimento[]): string {
   let csv =
-    'Nome RUP;Nome Acquisto;Operatore Economico;Commessa;Valore;Tipo Gara;Piattaforma;CIG;Punto Istruttore;Responsabile Affidamento;Data Pubblicazione;Data Scadenza Offerta;Data Consegna;Progresso %;ACI RUP;Allegato Tecnico;Relazione Tecnica;Determina;Pubblicazione;Offerta OE;Richiesta CIG;Fascicolo FVOE\n';
+    'Nome RUP;Nome Acquisto;Operatore Economico;Commessa;Valore;Tipo Gara;Piattaforma;CIG;Punto Istruttore;Responsabile Affidamento;Data Pubblicazione;Data Scadenza Offerta;Data Consegna;Progresso %;ACI RUP;Allegato Tecnico;Relazione Tecnica;Determina;Pubblicazione;Offerta OE;Richiesta CIG;Proposta di Aggiudicazione;Fascicolo FVOE\n';
 
   procedimenti.forEach(p => {
     const row = [
