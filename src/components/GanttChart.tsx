@@ -1,4 +1,13 @@
-import { Procedimento, StepKey, STEP_KEYS, STEP_LABELS, TIPO_GARA_LABELS } from '../types';
+import {
+  Procedimento,
+  Step,
+  StepKey,
+  STEP_KEYS,
+  STEP_LABELS,
+  TIPO_GARA_LABELS,
+  Tone,
+  getStepStatusInfo,
+} from '../types';
 import { getProgressPercentage, getNextPendingStep, getOverdueSteps, getUpcomingDeadlines } from '../store';
 import { format, differenceInDays, parseISO } from 'date-fns';
 import { it } from 'date-fns/locale';
@@ -25,10 +34,10 @@ export default function GanttChart({ procedimenti, onEdit, onDelete, onView }: G
   return (
     <div className="space-y-4">
       {procedimenti.map(proc => (
-        <ProcedimentoCard 
-          key={proc.id} 
-          proc={proc} 
-          onEdit={onEdit} 
+        <ProcedimentoCard
+          key={proc.id}
+          proc={proc}
+          onEdit={onEdit}
           onDelete={onDelete}
           onView={onView}
         />
@@ -37,9 +46,9 @@ export default function GanttChart({ procedimenti, onEdit, onDelete, onView }: G
   );
 }
 
-function ProcedimentoCard({ proc, onEdit, onDelete, onView }: { 
-  proc: Procedimento; 
-  onEdit: (id: string) => void; 
+function ProcedimentoCard({ proc, onEdit, onDelete, onView }: {
+  proc: Procedimento;
+  onEdit: (id: string) => void;
   onDelete: (id: string) => void;
   onView: (id: string) => void;
 }) {
@@ -47,7 +56,7 @@ function ProcedimentoCard({ proc, onEdit, onDelete, onView }: {
   const nextStep = getNextPendingStep(proc);
   const overdue = getOverdueSteps(proc);
   const upcoming = getUpcomingDeadlines(proc);
-  
+
   const getAlertLevel = () => {
     if (overdue.length > 0) return 'danger';
     if (upcoming.length > 0) return 'warning';
@@ -56,7 +65,7 @@ function ProcedimentoCard({ proc, onEdit, onDelete, onView }: {
   };
 
   const alertLevel = getAlertLevel();
-  
+
   const borderColors = {
     danger: 'border-l-red-500',
     warning: 'border-l-amber-500',
@@ -85,6 +94,8 @@ function ProcedimentoCard({ proc, onEdit, onDelete, onView }: {
             </div>
             <div className="flex flex-wrap gap-3 text-sm text-gray-600">
               <span>👤 {proc.nomeRup || 'N/A'}</span>
+              {proc.puntoIstruttore && <span>🧑‍💼 Istruttore: {proc.puntoIstruttore}</span>}
+              {proc.responsabileAffidamento && <span>🧑‍💼 Resp. affidamento: {proc.responsabileAffidamento}</span>}
               <span>🏢 {proc.operatoreEconomico || 'N/A'}</span>
               <span>📁 {proc.commessa || 'N/A'}</span>
               <span>💰 €{proc.valore?.toLocaleString('it-IT') || '0'}</span>
@@ -125,7 +136,7 @@ function ProcedimentoCard({ proc, onEdit, onDelete, onView }: {
             <span className="text-xs font-bold text-gray-700">{progress}%</span>
           </div>
           <div className="w-full bg-gray-200 rounded-full h-2.5">
-            <div 
+            <div
               className={`h-2.5 rounded-full transition-all duration-500 ${
                 progress === 100 ? 'bg-green-500' : progress > 50 ? 'bg-blue-500' : 'bg-amber-500'
               }`}
@@ -159,39 +170,47 @@ function ProcedimentoCard({ proc, onEdit, onDelete, onView }: {
   );
 }
 
-function StepNode({ stepKey, step, isLast }: { stepKey: StepKey; step: any; isLast: boolean }) {
-  const isOverdue = !step.completed && step.dueDate && new Date(step.dueDate) < new Date(new Date().toDateString());
-  const isUpcoming = !step.completed && step.dueDate && !isOverdue && differenceInDays(parseISO(step.dueDate), new Date()) <= 7;
+const TONE_CLASSES: Record<Tone, string> = {
+  gray: 'bg-gray-100 border-gray-300 text-gray-600',
+  yellow: 'bg-amber-100 border-amber-400 text-amber-800',
+  blue: 'bg-blue-100 border-blue-400 text-blue-800',
+  green: 'bg-green-100 border-green-400 text-green-800',
+  red: 'bg-red-100 border-red-400 text-red-800',
+};
 
-  let bgColor = 'bg-gray-100 border-gray-300';
-  let textColor = 'text-gray-600';
-  
-  if (step.completed) {
-    bgColor = 'bg-green-100 border-green-400';
-    textColor = 'text-green-800';
-  } else if (isOverdue) {
-    bgColor = 'bg-red-100 border-red-400';
-    textColor = 'text-red-800';
-  } else if (isUpcoming) {
-    bgColor = 'bg-amber-100 border-amber-400';
-    textColor = 'text-amber-800';
-  }
+function StepNode({ stepKey, step, isLast }: { stepKey: StepKey; step: Step; isLast: boolean }) {
+  const info = getStepStatusInfo(stepKey, step);
+  const isOverdue =
+    !info.done &&
+    Boolean(step.dueDate) &&
+    new Date(step.dueDate as string) < new Date(new Date().toDateString());
+  const isUpcoming =
+    !info.done &&
+    Boolean(step.dueDate) &&
+    !isOverdue &&
+    differenceInDays(parseISO(step.dueDate as string), new Date()) <= 7;
+
+  const tone: Tone = info.done ? 'green' : isOverdue ? 'red' : isUpcoming ? 'yellow' : info.tone;
+  const toneClass = TONE_CLASSES[tone];
 
   return (
     <div className="flex items-center shrink-0">
-      <div className={`px-3 py-2 rounded-lg border ${bgColor} min-w-[120px] text-center`}>
-        <div className={`text-xs font-semibold ${textColor}`}>
-          {step.completed && <CheckCircle2 className="w-3 h-3 inline mr-1" />}
+      <div className={`px-3 py-2 rounded-lg border ${toneClass} min-w-[120px] text-center`}>
+        <div className="text-xs font-semibold">
+          {info.done && <CheckCircle2 className="w-3 h-3 inline mr-1" />}
           {STEP_LABELS[stepKey]}
         </div>
+        {(tone === 'yellow' || tone === 'blue') && (
+          <div className="text-[10px] mt-0.5 font-medium">{info.label}</div>
+        )}
         {step.dueDate && (
-          <div className={`text-xs mt-0.5 ${textColor} opacity-75`}>
+          <div className="text-xs mt-0.5 opacity-75">
             {format(parseISO(step.dueDate), 'dd/MM/yy', { locale: it })}
           </div>
         )}
       </div>
       {!isLast && (
-        <ChevronRight className={`w-4 h-4 mx-1 shrink-0 ${step.completed ? 'text-green-400' : 'text-gray-300'}`} />
+        <ChevronRight className={`w-4 h-4 mx-1 shrink-0 ${info.done ? 'text-green-400' : 'text-gray-300'}`} />
       )}
     </div>
   );

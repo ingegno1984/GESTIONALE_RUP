@@ -1,16 +1,31 @@
 import { useState, useEffect } from 'react';
-import { Procedimento, StepKey, STEP_KEYS, STEP_LABELS, TIPO_GARA_LABELS, PIATTAFORMA_LABELS } from '../types';
-import { createNewProcedimento } from '../store';
+import {
+  Procedimento,
+  StepKey,
+  STEP_KEYS,
+  STEP_LABELS,
+  STEP_STATUS_OPTIONS,
+  TIPO_GARA_LABELS,
+  PIATTAFORMA_LABELS,
+  TONE_BADGE,
+  getStepStatusInfo,
+} from '../types';
+import { createNewProcedimento, applyStepStatus } from '../store';
+import { format, parseISO } from 'date-fns';
 import { X, Save, Calendar } from 'lucide-react';
 
 interface Props {
   procedimento?: Procedimento | null;
-  onSave: (proc: Procedimento) => void;
+  onSave: (proc: Procedimento) => Promise<void>;
   onCancel: () => void;
 }
 
+const formatDate = (value?: string) => (value ? format(parseISO(value), 'dd/MM/yyyy') : '');
+
 export default function ProcedimentoForm({ procedimento, onSave, onCancel }: Props) {
   const [form, setForm] = useState<Procedimento>(procedimento || createNewProcedimento());
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     if (procedimento) {
@@ -30,8 +45,8 @@ export default function ProcedimentoForm({ procedimento, onSave, onCancel }: Pro
         [stepKey]: {
           ...prev.steps[stepKey],
           [field]: value,
-        }
-      }
+        },
+      },
     }));
   };
 
@@ -44,14 +59,33 @@ export default function ProcedimentoForm({ procedimento, onSave, onCancel }: Pro
           ...prev.steps[stepKey],
           completed: !prev.steps[stepKey].completed,
           completedDate: !prev.steps[stepKey].completed ? new Date().toISOString().split('T')[0] : undefined,
-        }
-      }
+          status: undefined,
+        },
+      },
     }));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const updateStepStatus = (stepKey: StepKey, status: string) => {
+    setForm(prev => ({
+      ...prev,
+      steps: {
+        ...prev.steps,
+        [stepKey]: applyStepStatus(prev.steps[stepKey], stepKey, status),
+      },
+    }));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    onSave(form);
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await onSave(form);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Errore nel salvataggio del procedimento.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -70,7 +104,7 @@ export default function ProcedimentoForm({ procedimento, onSave, onCancel }: Pro
           {/* Info generali */}
           <div className="space-y-4">
             <h3 className="text-lg font-semibold text-gray-800 border-b pb-2">📋 Informazioni Generali</h3>
-            
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Nome RUP *</label>
@@ -92,6 +126,26 @@ export default function ProcedimentoForm({ procedimento, onSave, onCancel }: Pro
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   placeholder="Es. Acquisto server per datacenter"
                   required
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Punto Istruttore</label>
+                <input
+                  type="text"
+                  value={form.puntoIstruttore || ''}
+                  onChange={e => updateField('puntoIstruttore', e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  placeholder="Es. Dott.ssa Anna Bianchi"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Responsabile Affidamento</label>
+                <input
+                  type="text"
+                  value={form.responsabileAffidamento || ''}
+                  onChange={e => updateField('responsabileAffidamento', e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  placeholder="Es. Ing. Luca Verdi"
                 />
               </div>
               <div>
@@ -179,48 +233,99 @@ export default function ProcedimentoForm({ procedimento, onSave, onCancel }: Pro
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                 />
               </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Data Consegna</label>
+                <input
+                  type="date"
+                  value={form.dataConsegna || ''}
+                  onChange={e => updateField('dataConsegna', e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                />
+              </div>
             </div>
           </div>
 
           {/* Steps / Fasi */}
           <div className="space-y-3">
             <h3 className="text-lg font-semibold text-gray-800 border-b pb-2">📊 Fasi del Procedimento</h3>
-            
+
             <div className="space-y-3">
-              {STEP_KEYS.map((key, index) => (
-                <div key={key} className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-xs font-bold text-gray-400 w-5">{index + 1}.</span>
-                    <button
-                      type="button"
-                      onClick={() => toggleStepComplete(key)}
-                      className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition ${
-                        form.steps[key].completed 
-                          ? 'bg-green-500 border-green-500 text-white' 
-                          : 'border-gray-300 hover:border-green-400'
-                      }`}
-                    >
-                      {form.steps[key].completed && '✓'}
-                    </button>
+              {STEP_KEYS.map((key, index) => {
+                const step = form.steps[key];
+                const statusOptions = STEP_STATUS_OPTIONS[key];
+                const statusInfo = getStepStatusInfo(key, step);
+
+                return (
+                  <div key={key} className="p-3 bg-gray-50 rounded-lg border border-gray-200">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="text-xs font-bold text-gray-400 w-5">{index + 1}.</span>
+
+                      {statusOptions ? (
+                        <>
+                          <div className="flex-1 min-w-[180px]">
+                            <span className="text-sm font-medium text-gray-700">{STEP_LABELS[key]}</span>
+                            {step.completedDate && (
+                              <span className="ml-2 text-xs text-gray-500">
+                                ({formatDate(step.completedDate)})
+                              </span>
+                            )}
+                          </div>
+                          <select
+                            value={statusInfo.value}
+                            onChange={e => updateStepStatus(key, e.target.value)}
+                            className={`px-2 py-1 text-sm border rounded-lg font-medium focus:ring-2 focus:ring-blue-500 ${TONE_BADGE[statusInfo.tone]}`}
+                            title="Stato della fase"
+                          >
+                            {statusOptions.map(option => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => toggleStepComplete(key)}
+                            className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition shrink-0 ${
+                              step.completed
+                                ? 'bg-green-500 border-green-500 text-white'
+                                : 'border-gray-300 hover:border-green-400'
+                            }`}
+                            title={step.completed ? 'Segna come da fare' : 'Segna come completato'}
+                          >
+                            {step.completed && '✓'}
+                          </button>
+                          <div className="flex-1 min-w-[180px]">
+                            <span className={`text-sm font-medium ${step.completed ? 'line-through text-gray-400' : 'text-gray-700'}`}>
+                              {STEP_LABELS[key]}
+                            </span>
+                            {step.completed && step.completedDate && (
+                              <div className="text-xs text-gray-500">Completato il {formatDate(step.completedDate)}</div>
+                            )}
+                          </div>
+                        </>
+                      )}
+
+                      <div className="flex items-center gap-2">
+                        <Calendar className="w-4 h-4 text-gray-400" />
+                        <input
+                          type="date"
+                          value={step.dueDate || ''}
+                          onChange={e => updateStep(key, 'dueDate', e.target.value)}
+                          className="px-2 py-1 text-sm border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                          title="Data scadenza"
+                        />
+                      </div>
+                    </div>
                   </div>
-                  <div className="flex-1">
-                    <span className={`text-sm font-medium ${form.steps[key].completed ? 'line-through text-gray-400' : 'text-gray-700'}`}>
-                      {STEP_LABELS[key]}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Calendar className="w-4 h-4 text-gray-400" />
-                    <input
-                      type="date"
-                      value={form.steps[key].dueDate || ''}
-                      onChange={e => updateStep(key, 'dueDate', e.target.value)}
-                      className="px-2 py-1 text-sm border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                      title="Data scadenza"
-                    />
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
+            <p className="text-xs text-gray-500">
+              I documenti si caricano dalla scheda di dettaglio del procedimento, sotto ogni singola fase.
+            </p>
           </div>
 
           {/* Note */}
@@ -235,6 +340,12 @@ export default function ProcedimentoForm({ procedimento, onSave, onCancel }: Pro
             />
           </div>
 
+          {saveError && (
+            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+              {saveError}
+            </div>
+          )}
+
           {/* Buttons */}
           <div className="flex justify-end gap-3 pt-4 border-t">
             <button
@@ -246,10 +357,11 @@ export default function ProcedimentoForm({ procedimento, onSave, onCancel }: Pro
             </button>
             <button
               type="submit"
-              className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition flex items-center gap-2"
+              disabled={saving}
+              className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white rounded-lg font-medium transition flex items-center gap-2"
             >
               <Save className="w-4 h-4" />
-              Salva
+              {saving ? 'Salvataggio...' : 'Salva'}
             </button>
           </div>
         </form>

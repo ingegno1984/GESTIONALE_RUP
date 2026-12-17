@@ -3,6 +3,7 @@ export interface Step {
   completed: boolean;
   completedDate?: string;
   dueDate?: string;
+  status?: string;
 }
 
 export interface Procedimento {
@@ -16,7 +17,10 @@ export interface Procedimento {
   piattaforma: 'mepa' | 'ubay' | 'nessuna' | '';
   dataScadenzaOfferta?: string;
   dataPubblicazione?: string;
+  dataConsegna?: string;
   cig?: string;
+  puntoIstruttore?: string;
+  responsabileAffidamento?: string;
   steps: {
     aciRup: Step;
     allegatoTecnico: Step;
@@ -29,6 +33,17 @@ export interface Procedimento {
   };
   createdAt: string;
   notes?: string;
+}
+
+export interface Documento {
+  id: string;
+  procedimentoId: string;
+  stepKey: StepKey;
+  nome: string;
+  path: string;
+  dimensione: number;
+  caricatoDa?: string | null;
+  createdAt: string;
 }
 
 export type StepKey = keyof Procedimento['steps'];
@@ -51,8 +66,82 @@ export const STEP_LABELS: Record<StepKey, string> = {
   determina: 'Determina',
   pubblicazione: 'Pubblicazione (MEPA/UBAY)',
   offertaOE: 'Offerta presentata OE',
-  pcpCig: 'PCP pronta → Richiesta CIG',
+  pcpCig: 'Richiesta CIG',
   fascicoloFVOE: 'Fascicolo FVOE',
+};
+
+export type Tone = 'gray' | 'yellow' | 'blue' | 'green' | 'red';
+
+export interface StatusOption {
+  value: string;
+  label: string;
+  tone: Tone;
+  done?: boolean;
+}
+
+export interface StepStatusInfo {
+  value: string;
+  label: string;
+  tone: Tone;
+  done: boolean;
+}
+
+// Solo le fasi con stati intermedi hanno piu opzioni.
+// Le altre fasi restano con la semplice spunta completato / da fare.
+export const STEP_STATUS_OPTIONS: Partial<Record<StepKey, StatusOption[]>> = {
+  allegatoTecnico: [
+    { value: 'da_fare', label: 'Da fare', tone: 'gray' },
+    { value: 'in_accettazione', label: 'In accettazione', tone: 'yellow' },
+    { value: 'accettato', label: 'Accettato', tone: 'blue' },
+    { value: 'inviato', label: 'Inviato', tone: 'green', done: true },
+  ],
+  relazioneTecnica: [
+    { value: 'da_fare', label: 'Da fare', tone: 'gray' },
+    { value: 'in_accettazione', label: 'In accettazione', tone: 'yellow' },
+    { value: 'accettato', label: 'Accettato', tone: 'blue' },
+    { value: 'inviato', label: 'Inviato', tone: 'green', done: true },
+  ],
+  pcpCig: [
+    { value: 'da_fare', label: 'Da fare', tone: 'gray' },
+    { value: 'in_trasmissione', label: 'In trasmissione', tone: 'yellow' },
+    { value: 'trasmesso', label: 'Trasmesso', tone: 'green', done: true },
+  ],
+  fascicoloFVOE: [
+    { value: 'da_fare', label: 'Da fare', tone: 'gray' },
+    { value: 'in_attesa', label: 'In attesa', tone: 'yellow' },
+    { value: 'trasmesso', label: 'Trasmesso', tone: 'green', done: true },
+  ],
+};
+
+export function getStepStatusInfo(stepKey: StepKey, step: Step): StepStatusInfo {
+  const options = STEP_STATUS_OPTIONS[stepKey];
+  if (options) {
+    const last = options[options.length - 1];
+    const value = step.status && options.some(o => o.value === step.status)
+      ? step.status
+      : step.completed ? last.value : options[0].value;
+    const option = options.find(o => o.value === value) ?? options[0];
+    return { value: option.value, label: option.label, tone: option.tone, done: Boolean(option.done) };
+  }
+  return step.completed
+    ? { value: 'completato', label: 'Completato', tone: 'green', done: true }
+    : { value: 'da_fare', label: 'Da fare', tone: 'gray', done: false };
+}
+
+export const TONE_BADGE: Record<Tone, string> = {
+  gray: 'bg-gray-100 text-gray-600 border-gray-200',
+  yellow: 'bg-amber-100 text-amber-800 border-amber-300',
+  blue: 'bg-blue-100 text-blue-700 border-blue-200',
+  green: 'bg-green-100 text-green-800 border-green-300',
+  red: 'bg-red-100 text-red-700 border-red-200',
+};
+
+export const TONE_DOT: Record<Tone, string> = {
+  gray: 'bg-gray-400',
+  yellow: 'bg-amber-500',
+  blue: 'bg-blue-500',
+  green: 'bg-green-500',
+  red: 'bg-red-500',
 };
 
 export const TIPO_GARA_LABELS: Record<string, string> = {

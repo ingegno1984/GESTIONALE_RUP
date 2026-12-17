@@ -1,17 +1,68 @@
-import { useState, useEffect, useMemo } from 'react';
-import { Procedimento } from './types';
-import { loadProcedimenti, saveProcedimenti, exportToCSV } from './store';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { Session } from '@supabase/supabase-js';
+import { Procedimento, STEP_KEYS } from './types';
+import {
+  fetchProcedimenti,
+  upsertProcedimento,
+  deleteProcedimento,
+  exportToCSV,
+  getCompletedStepsCount,
+} from './store';
+import { supabase, isSupabaseConfigured } from './lib/supabase';
 import GanttChart from './components/GanttChart';
+import Calendario from './components/Calendario';
 import ProcedimentoForm from './components/ProcedimentoForm';
 import ProcedimentoDetail from './components/ProcedimentoDetail';
 import Dashboard from './components/Dashboard';
-import { Plus, Download, Search, Filter, LayoutGrid, List, FileText } from 'lucide-react';
+import Login from './components/Login';
+import SetupScreen from './components/SetupScreen';
+import { Plus, Download, Search, LayoutGrid, List, FileText, LogOut, CalendarDays, X } from 'lucide-react';
 
-type ViewMode = 'gantt' | 'list';
+type ViewMode = 'gantt' | 'list' | 'calendar';
 type FilterStatus = 'all' | 'active' | 'overdue' | 'completed';
 
+function LoadingScreen() {
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 flex items-center justify-center p-4">
+      <p className="text-gray-500">Caricamento...</p>
+    </div>
+  );
+}
+
 function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+
+  useEffect(() => {
+    if (!supabase) {
+      setAuthLoading(false);
+      return;
+    }
+    let active = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      setSession(data.session);
+      setAuthLoading(false);
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      setSession(newSession);
+    });
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  if (!isSupabaseConfigured) return <SetupScreen />;
+  if (authLoading) return <LoadingScreen />;
+  if (!session) return <Login />;
+  return <Gestionale userEmail={session.user.email ?? ''} />;
+}
+
+function Gestionale({ userEmail }: { userEmail: string }) {
   const [procedimenti, setProcedimenti] = useState<Procedimento[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [editingProc, setEditingProc] = useState<Procedimento | null>(null);
   const [viewingProc, setViewingProc] = useState<Procedimento | null>(null);
@@ -20,26 +71,41 @@ function App() {
   const [filterStatus, setFilterStatus] = useState<FilterStatus>('all');
   const [filterRup, setFilterRup] = useState('');
 
-  useEffect(() => {
-    setProcedimenti(loadProcedimenti());
+  const refresh = useCallback(async () => {
+    try {
+      const data = await fetchProcedimenti();
+      setProcedimenti(data);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Errore nel caricamento dei dati.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    saveProcedimenti(procedimenti);
-  }, [procedimenti]);
+    refresh();
+  }, [refresh]);
 
-  const handleSave = (proc: Procedimento) => {
-    setProcedimenti(prev => {
-      const existing = prev.findIndex(p => p.id === proc.id);
-      if (existing >= 0) {
-        const updated = [...prev];
-        updated[existing] = proc;
-        return updated;
-      }
-      return [...prev, proc];
-    });
+  // Aggiornamento in tempo reale: quando un'altra persona salva, i dati si ricaricano.
+  useEffect(() => {
+    if (!supabase) return;
+    const channel = supabase
+      .channel('gestionale-procedimenti')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'procedimenti' }, () => {
+        refresh();
+      })
+      .subscribe();
+    return () => {
+      supabase?.removeChannel(channel);
+    };
+  }, [refresh]);
+
+  const handleSave = async (proc: Procedimento) => {
+    await upsertProcedimento(proc);
     setShowForm(false);
     setEditingProc(null);
+    await refresh();
   };
 
   const handleEdit = (id: string) => {
@@ -51,9 +117,13 @@ function App() {
     }
   };
 
-  const handleDelete = (id: string) => {
-    if (confirm('Sei sicuro di voler eliminare questo procedimento?')) {
-      setProcedimenti(prev => prev.filter(p => p.id !== id));
+  const handleDelete = async (id: string) => {
+    if (!confirm('Sei sicuro di voler eliminare questo procedimento? Anche i suoi documenti saranno eliminati.')) return;
+    try {
+      await deleteProcedimento(id);
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Errore durante l\'eliminazione.');
     }
   };
 
@@ -79,11 +149,13 @@ function App() {
     // Search
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
-      filtered = filtered.filter(p => 
+      filtered = filtered.filter(p =>
         p.nomeAcquisto.toLowerCase().includes(q) ||
         p.nomeRup.toLowerCase().includes(q) ||
         p.operatoreEconomico.toLowerCase().includes(q) ||
         p.commessa.toLowerCase().includes(q) ||
+        (p.puntoIstruttore || '').toLowerCase().includes(q) ||
+        (p.responsabileAffidamento || '').toLowerCase().includes(q) ||
         (p.cig && p.cig.toLowerCase().includes(q))
       );
     }
@@ -96,24 +168,16 @@ function App() {
     // Status filter
     if (filterStatus === 'active') {
       filtered = filtered.filter(p => {
-        const prog = (p.steps.aciRup.completed ? 1 : 0) + (p.steps.allegatoTecnico.completed ? 1 : 0) + 
-          (p.steps.relazioneTecnica.completed ? 1 : 0) + (p.steps.determina.completed ? 1 : 0) +
-          (p.steps.pubblicazione.completed ? 1 : 0) + (p.steps.offertaOE.completed ? 1 : 0) +
-          (p.steps.pcpCig.completed ? 1 : 0) + (p.steps.fascicoloFVOE.completed ? 1 : 0);
-        return prog > 0 && prog < 8;
+        const prog = getCompletedStepsCount(p);
+        return prog > 0 && prog < STEP_KEYS.length;
       });
     } else if (filterStatus === 'completed') {
-      filtered = filtered.filter(p => 
-        p.steps.aciRup.completed && p.steps.allegatoTecnico.completed && 
-        p.steps.relazioneTecnica.completed && p.steps.determina.completed &&
-        p.steps.pubblicazione.completed && p.steps.offertaOE.completed &&
-        p.steps.pcpCig.completed && p.steps.fascicoloFVOE.completed
-      );
+      filtered = filtered.filter(p => getCompletedStepsCount(p) === STEP_KEYS.length);
     } else if (filterStatus === 'overdue') {
       filtered = filtered.filter(p => {
         const today = new Date();
         today.setHours(0, 0, 0, 0);
-        return Object.values(p.steps).some(s => 
+        return Object.values(p.steps).some(s =>
           !s.completed && s.dueDate && new Date(s.dueDate) < today
         );
       });
@@ -121,6 +185,10 @@ function App() {
 
     return filtered;
   }, [procedimenti, searchQuery, filterRup, filterStatus]);
+
+  const openDetail = (id: string) => {
+    setViewingProc(procedimenti.find(p => p.id === id) || null);
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50">
@@ -153,6 +221,14 @@ function App() {
                 <Plus className="w-4 h-4" />
                 <span className="hidden md:inline">Nuovo Procedimento</span>
               </button>
+              <button
+                onClick={() => supabase?.auth.signOut()}
+                className="px-3 py-2 text-sm text-gray-600 hover:bg-gray-100 rounded-lg transition flex items-center gap-2"
+                title={`Esci (${userEmail})`}
+              >
+                <LogOut className="w-4 h-4" />
+                <span className="hidden lg:inline">Esci</span>
+              </button>
             </div>
           </div>
         </div>
@@ -160,6 +236,15 @@ function App() {
 
       {/* Main content */}
       <main className="max-w-7xl mx-auto px-4 py-6">
+        {error && (
+          <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700 flex items-center justify-between gap-3">
+            <span>{error}</span>
+            <button onClick={() => setError(null)} className="text-red-500 hover:text-red-700 shrink-0" title="Chiudi">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {/* Dashboard stats */}
         <div className="mb-6">
           <Dashboard procedimenti={procedimenti} />
@@ -175,11 +260,11 @@ function App() {
                 type="text"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                placeholder="Cerca per nome, RUP, operatore, commessa, CIG..."
+                placeholder="Cerca per nome, RUP, istruttore, operatore, commessa, CIG..."
                 className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
               />
             </div>
-            
+
             {/* RUP Filter */}
             <select
               value={filterRup}
@@ -220,25 +305,36 @@ function App() {
               >
                 <List className="w-4 h-4" />
               </button>
+              <button
+                onClick={() => setViewMode('calendar')}
+                className={`px-3 py-2 transition ${viewMode === 'calendar' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
+                title="Calendario eventi"
+              >
+                <CalendarDays className="w-4 h-4" />
+              </button>
             </div>
           </div>
         </div>
 
         {/* Content */}
-        {viewMode === 'gantt' ? (
-          <GanttChart 
+        {loading ? (
+          <div className="text-center py-16 text-gray-500">Caricamento dati...</div>
+        ) : viewMode === 'gantt' ? (
+          <GanttChart
             procedimenti={filteredProcedimenti}
             onEdit={handleEdit}
             onDelete={handleDelete}
-            onView={(id) => setViewingProc(procedimenti.find(p => p.id === id) || null)}
+            onView={openDetail}
+          />
+        ) : viewMode === 'list' ? (
+          <ListView
+            procedimenti={filteredProcedimenti}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+            onView={openDetail}
           />
         ) : (
-          <ListView 
-            procedimenti={filteredProcedimenti}
-            onEdit={handleEdit}
-            onDelete={handleDelete}
-            onView={(id) => setViewingProc(procedimenti.find(p => p.id === id) || null)}
-          />
+          <Calendario procedimenti={procedimenti} onView={openDetail} />
         )}
       </main>
 
@@ -287,6 +383,7 @@ function ListView({ procedimenti, onEdit, onDelete, onView }: {
             <tr>
               <th className="text-left px-4 py-3 font-semibold text-gray-600">Acquisto</th>
               <th className="text-left px-4 py-3 font-semibold text-gray-600">RUP</th>
+              <th className="text-left px-4 py-3 font-semibold text-gray-600">Istruttore</th>
               <th className="text-left px-4 py-3 font-semibold text-gray-600">OE</th>
               <th className="text-left px-4 py-3 font-semibold text-gray-600">Valore</th>
               <th className="text-left px-4 py-3 font-semibold text-gray-600">Tipo</th>
@@ -296,14 +393,15 @@ function ListView({ procedimenti, onEdit, onDelete, onView }: {
           </thead>
           <tbody className="divide-y divide-gray-100">
             {procedimenti.map(proc => {
-              const completedSteps = Object.values(proc.steps).filter(s => s.completed).length;
-              const totalSteps = Object.keys(proc.steps).length;
+              const completedSteps = getCompletedStepsCount(proc);
+              const totalSteps = STEP_KEYS.length;
               const pct = Math.round((completedSteps / totalSteps) * 100);
-              
+
               return (
                 <tr key={proc.id} className="hover:bg-gray-50">
                   <td className="px-4 py-3 font-medium text-gray-800">{proc.nomeAcquisto || '-'}</td>
                   <td className="px-4 py-3 text-gray-600">{proc.nomeRup || '-'}</td>
+                  <td className="px-4 py-3 text-gray-600">{proc.puntoIstruttore || '-'}</td>
                   <td className="px-4 py-3 text-gray-600">{proc.operatoreEconomico || '-'}</td>
                   <td className="px-4 py-3 text-gray-600">€{proc.valore?.toLocaleString('it-IT')}</td>
                   <td className="px-4 py-3">
