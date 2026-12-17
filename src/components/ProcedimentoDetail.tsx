@@ -28,6 +28,8 @@ import {
   Download,
   Trash2,
   FileText,
+  Link2,
+  ExternalLink,
 } from 'lucide-react';
 
 interface Props {
@@ -204,6 +206,7 @@ export default function ProcedimentoDetail({ procedimento: proc, onClose, onEdit
                   (new Date(step.dueDate as string).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24) <= 7;
 
                 const stepDocs = documenti.filter(d => d.stepKey === key);
+                const stepLink = step.link && /^https?:\/\//i.test(step.link.trim()) ? step.link.trim() : null;
 
                 const cardClass = info.done
                   ? 'bg-green-50 border-green-200'
@@ -283,6 +286,31 @@ export default function ProcedimentoDetail({ procedimento: proc, onClose, onEdit
                           />
                         </label>
                       </div>
+
+                      {stepLink && (
+                        <div className="flex items-center gap-2 bg-blue-50 border border-blue-100 rounded-md px-2 py-1 text-xs">
+                          <Link2 className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                          <span className="font-medium text-blue-700 shrink-0">OneDrive</span>
+                          <a
+                            href={stepLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex-1 truncate text-blue-700 hover:underline"
+                            title={stepLink}
+                          >
+                            {stepLink}
+                          </a>
+                          <a
+                            href={stepLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-1 text-blue-600 hover:bg-blue-100 rounded shrink-0"
+                            title="Apri su OneDrive"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        </div>
+                      )}
 
                       {!docsLoading && stepDocs.length === 0 && (
                         <p className="text-xs text-gray-400">Nessun documento caricato.</p>

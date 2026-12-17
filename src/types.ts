@@ -4,6 +4,7 @@ export interface Step {
   completedDate?: string;
   dueDate?: string;
   status?: string;
+  link?: string;
 }
 
 export interface Procedimento {

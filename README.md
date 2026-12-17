@@ -15,7 +15,7 @@ Applicazione web per il Responsabile Unico del Procedimento (RUP) per tracciare 
   - Allegato Tecnico e Relazione Tecnica: Da fare → In accettazione (giallo) → Accettato (blu) → Inviato (verde)
   - Richiesta CIG: Da fare → In trasmissione (giallo) → Trasmesso (verde)
   - Fascicolo FVOE: Da fare → In attesa (giallo) → Trasmesso (verde)
-- **Documenti per ogni fase**: caricamento, apertura e cancellazione dei file
+- **Documenti per ogni fase**: caricamento, apertura e cancellazione dei file, oppure link di condivisione OneDrive da incollare nella fase
 - **Info procedura**: RUP, punto istruttore, responsabile affidamento, operatore economico, data consegna e altri campi
 - **Filtri avanzati** per RUP, stato e ricerca
 - **Esportazione CSV** dei dati

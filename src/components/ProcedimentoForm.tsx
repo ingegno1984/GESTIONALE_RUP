@@ -12,7 +12,7 @@ import {
 } from '../types';
 import { createNewProcedimento, applyStepStatus } from '../store';
 import { format, parseISO } from 'date-fns';
-import { X, Save, Calendar } from 'lucide-react';
+import { X, Save, Calendar, Link2, ExternalLink } from 'lucide-react';
 
 interface Props {
   procedimento?: Procedimento | null;
@@ -319,12 +319,35 @@ export default function ProcedimentoForm({ procedimento, onSave, onCancel }: Pro
                         />
                       </div>
                     </div>
+                    <div className="flex items-center gap-2 mt-2 pl-0 sm:pl-8">
+                      <Link2 className="w-4 h-4 text-gray-400 shrink-0" />
+                      <input
+                        type="url"
+                        value={step.link || ''}
+                        onChange={e => updateStep(key, 'link', e.target.value)}
+                        className="flex-1 min-w-0 px-2 py-1 text-sm border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        placeholder="Link OneDrive (incolla qui il link di condivisione del file)"
+                        title="Link OneDrive per i documenti di questa fase"
+                      />
+                      {/^https?:\/\//i.test((step.link || '').trim()) && (
+                        <a
+                          href={step.link?.trim()}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="p-1 text-blue-600 hover:bg-blue-50 rounded shrink-0"
+                          title="Apri il link"
+                        >
+                          <ExternalLink className="w-4 h-4" />
+                        </a>
+                      )}
+                    </div>
                   </div>
                 );
               })}
             </div>
             <p className="text-xs text-gray-500">
               I documenti si caricano dalla scheda di dettaglio del procedimento, sotto ogni singola fase.
+              In alternativa puoi incollare qui il link di condivisione di OneDrive per ogni fase.
             </p>
           </div>
 
