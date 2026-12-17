@@ -197,7 +197,13 @@ export async function getDocumentoUrl(path: string): Promise<string> {
 // ---------- Calcoli ----------
 
 export function getCompletedStepsCount(proc: Procedimento): number {
-  return STEP_KEYS.filter(key => getStepStatusInfo(key, proc.steps[key]).done).length;
+  return STEP_KEYS.filter(key => getStepStatusInfo(key, proc.steps[key]).closes).length;
+}
+
+// Vero se il Fascicolo FVOE e in trasmissione parziale.
+export function hasPartialFVOE(proc: Procedimento): boolean {
+  const info = getStepStatusInfo('fascicoloFVOE', proc.steps.fascicoloFVOE);
+  return info.value === 'in_trasmissione_parziale';
 }
 
 export function getProgressPercentage(proc: Procedimento): number {
@@ -206,7 +212,7 @@ export function getProgressPercentage(proc: Procedimento): number {
 
 export function getNextPendingStep(proc: Procedimento): string | null {
   for (const key of STEP_KEYS) {
-    if (!getStepStatusInfo(key, proc.steps[key]).done) {
+    if (!getStepStatusInfo(key, proc.steps[key]).closes) {
       return proc.steps[key].name;
     }
   }

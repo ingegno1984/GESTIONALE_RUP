@@ -1,6 +1,6 @@
 import { Procedimento, STEP_KEYS } from '../types';
-import { getProgressPercentage, getOverdueSteps, getUpcomingDeadlines } from '../store';
-import { BarChart3, AlertTriangle, Clock, CheckCircle2, TrendingUp } from 'lucide-react';
+import { getProgressPercentage, getOverdueSteps, getUpcomingDeadlines, hasPartialFVOE } from '../store';
+import { BarChart3, AlertTriangle, Clock, CheckCircle2, TrendingUp, Hourglass } from 'lucide-react';
 
 interface Props {
   procedimenti: Procedimento[];
@@ -15,6 +15,7 @@ export default function Dashboard({ procedimenti }: Props) {
   }).length;
   const withOverdue = procedimenti.filter(p => getOverdueSteps(p).length > 0).length;
   const withUpcoming = procedimenti.filter(p => getUpcomingDeadlines(p).length > 0).length;
+  const withPartialFVOE = procedimenti.filter(p => hasPartialFVOE(p)).length;
   
   const avgProgress = total > 0 
     ? Math.round(procedimenti.reduce((sum, p) => sum + getProgressPercentage(p), 0) / total)
@@ -23,7 +24,7 @@ export default function Dashboard({ procedimenti }: Props) {
   const totalValue = procedimenti.reduce((sum, p) => sum + (p.valore || 0), 0);
 
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+    <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
       <StatCard 
         icon={<BarChart3 className="w-6 h-6" />}
         label="Totale"
@@ -60,6 +61,13 @@ export default function Dashboard({ procedimenti }: Props) {
         value={`${avgProgress}%`}
         color="purple"
         subtitle={`€${totalValue.toLocaleString('it-IT')}`}
+      />
+      <StatCard 
+        icon={<Hourglass className="w-6 h-6" />}
+        label="FVOE parziali"
+        value={withPartialFVOE.toString()}
+        color="amber"
+        subtitle={withPartialFVOE > 0 ? 'Da completare' : undefined}
       />
     </div>
   );

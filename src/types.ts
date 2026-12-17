@@ -81,6 +81,8 @@ export interface StatusOption {
   label: string;
   tone: Tone;
   done?: boolean;
+  // La fase non e finita ma non blocca piu la chiusura del procedimento.
+  closes?: boolean;
 }
 
 export interface StepStatusInfo {
@@ -88,6 +90,7 @@ export interface StepStatusInfo {
   label: string;
   tone: Tone;
   done: boolean;
+  closes: boolean;
 }
 
 // Solo le fasi con stati intermedi hanno piu opzioni.
@@ -112,7 +115,7 @@ export const STEP_STATUS_OPTIONS: Partial<Record<StepKey, StatusOption[]>> = {
   ],
   fascicoloFVOE: [
     { value: 'da_fare', label: 'Da fare', tone: 'gray' },
-    { value: 'in_trasmissione_parziale', label: 'Trasmissione parziale', tone: 'yellow' },
+    { value: 'in_trasmissione_parziale', label: 'Trasmissione parziale', tone: 'yellow', closes: true },
     { value: 'trasmissione_totale', label: 'Trasmissione totale', tone: 'green', done: true },
   ],
 };
@@ -136,11 +139,17 @@ export function getStepStatusInfo(stepKey: StepKey, step: Step): StepStatusInfo 
       ? savedStatus
       : step.completed ? last.value : options[0].value;
     const option = options.find(o => o.value === value) ?? options[0];
-    return { value: option.value, label: option.label, tone: option.tone, done: Boolean(option.done) };
+    return {
+      value: option.value,
+      label: option.label,
+      tone: option.tone,
+      done: Boolean(option.done),
+      closes: Boolean(option.done || option.closes),
+    };
   }
   return step.completed
-    ? { value: 'completato', label: 'Completato', tone: 'green', done: true }
-    : { value: 'da_fare', label: 'Da fare', tone: 'gray', done: false };
+    ? { value: 'completato', label: 'Completato', tone: 'green', done: true, closes: true }
+    : { value: 'da_fare', label: 'Da fare', tone: 'gray', done: false, closes: false };
 }
 
 export const TONE_BADGE: Record<Tone, string> = {
@@ -172,3 +181,5 @@ export const PIATTAFORMA_LABELS: Record<string, string> = {
   ubay: 'UBAY',
   nessuna: 'Nessuna',
 };
+
+
